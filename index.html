@@ -110,22 +110,23 @@ async function vShop(){
 }
 function orderForm(id){
   var p=id?PR[id]:null;
-  $("body").innerHTML='<div class="card"><h2>Заявка на доставку</h2>'+(p?'':'<label>Магазин</label><select id="os">'+["Каспи","Wildberries","KazPost","Другой"].map(function(m){return '<option>'+m+'</option>'}).join("")+'</select>')+'<label>Что везём</label><input id="ot" value="'+esc(p?p.title:"")+'" placeholder="Название товара или магазин"><label>Село</label><select id="ov">'+V.map(function(v){return '<option>'+v+'</option>'}).join("")+'</select><label>Количество посылок</label><input id="oq" type="number" inputmode="numeric" min="1" value="1" oninput="fc()"><div class="sum" id="of"></div><div class="mut">Первая посылка 1000 ₸, каждая следующая 500 ₸.</div><button class="btn" onclick="sendOrder(\''+(id||"")+'\')">Отправить заявку</button><button class="btn ghost" onclick="show()">Назад</button></div>';
+  $("body").innerHTML='<div class="card"><h2>Заявка на доставку</h2>'+(p?'':'<label>Магазин</label><select id="os">'+["Каспи","Wildberries","KazPost","Другой"].map(function(m){return '<option>'+m+'</option>'}).join("")+'</select>')+'<label>Что везём</label><input id="ot" value="'+esc(p?p.title:"")+'" placeholder="Название товара или магазин"><label>Село</label><select id="ov">'+V.map(function(v){return '<option>'+v+'</option>'}).join("")+'</select><label>Улица и номер дома</label><input id="oa" autocomplete="street-address" placeholder="Например: ул. Мира, 15"><label>Количество посылок</label><input id="oq" type="number" inputmode="numeric" min="1" value="1" oninput="fc()"><div class="sum" id="of"></div><div class="mut">Первая посылка 1000 ₸, каждая следующая 500 ₸.</div><button class="btn" onclick="sendOrder(\''+(id||"")+'\')">Отправить заявку</button><button class="btn ghost" onclick="show()">Назад</button></div>';
   fc();
 }
 function fc(){$("of").textContent="Доставка: "+money(fee(+$("oq").value||0))}
 async function sendOrder(id){
-  var t=$("ot").value.trim(),q=parseInt($("oq").value,10);
+  var t=$("ot").value.trim(),q=parseInt($("oq").value,10),a=$("oa").value.trim();
   if(!t)return toast("Укажите, что везём");
+  if(!a)return toast("Укажите улицу и номер дома");
   if(!(q>0))return toast("Укажите количество посылок");
-  var r=await sb.from("orders").insert({client_name:me.name,phone:me.phone,village:$("ov").value,product_id:id||null,product_title:t,qty:q,store:id?PR[id].sname:$("os").value});
+  var r=await sb.from("orders").insert({client_name:me.name,phone:me.phone,village:$("ov").value,address:a,product_id:id||null,product_title:t,qty:q,store:id?PR[id].sname:$("os").value});
   if(r.error)return toast("Ошибка: "+r.error.message);
   toast("Заявка отправлена");tab="my";shell();
 }
 async function vMy(){
   var d=(await sb.from("orders").select("*").eq("client_id",me.id).order("created_at",{ascending:false})).data||[];
   if(!d.length)return '<div class="empty">Заявок пока нет.</div>';
-  return d.map(function(o){return '<div class="card"><b>'+esc(o.product_title)+'</b><br><span class="mut">'+esc(o.village)+' · '+o.qty+' пос. · доставка '+money(o.delivery_fee)+'</span><br>'+({new:"Ждёт подтверждения",accepted:"Принята",delivered:"Вручено",rejected:"Отклонена"}[o.status]||"")+'</div>'}).join("");
+  return d.map(function(o){return '<div class="card"><b>'+esc(o.product_title)+'</b><br><span class="mut">'+esc(o.village)+', '+esc(o.address||"")+' · '+o.qty+' пос. · доставка '+money(o.delivery_fee)+'</span><br>'+({new:"Ждёт подтверждения",accepted:"Принята",delivered:"Вручено",rejected:"Отклонена"}[o.status]||"")+'</div>'}).join("");
 }
 
 // Водитель и администратор
@@ -136,19 +137,19 @@ async function vRoute(){
   RL=g;var h='<button class="btn ghost" onclick="copyList()">Скопировать готовый список (для WhatsApp)</button>';
   Object.keys(g).forEach(function(v){
     var l=g[v];h+='<div class="vh"><span>'+esc(v)+'</span><span class="mut">'+l.length+' зак.</span></div>';
-    l.forEach(function(o){h+='<div class="card ord"><div><b>'+esc(o.client_name)+'</b><br>'+(o.phone?'<a href="tel:+'+esc(o.phone)+'">+'+esc(o.phone)+'</a><br>':'')+'<span class="mut">'+esc(o.product_title)+' · '+o.qty+' пос. · '+money(o.delivery_fee)+'</span></div><button class="btn sm" onclick="done(\''+o.id+'\')">Вручено</button></div>'});
+    l.forEach(function(o){h+='<div class="card ord"><div><b>'+esc(o.client_name)+'</b><br>'+esc(o.address||"")+'<br>'+(o.phone?'<a href="tel:+'+esc(o.phone)+'">+'+esc(o.phone)+'</a><br>':'')+'<span class="mut">'+esc(o.product_title)+' · '+o.qty+' пос. · '+money(o.delivery_fee)+'</span></div><button class="btn sm" onclick="done(\''+o.id+'\')">Вручено</button></div>'});
   });
   return h;
 }
 async function vReq(){
   var d=(await sb.from("orders").select("*").eq("status","new").order("created_at")).data||[];
   if(!d.length)return '<div class="empty">Новых заявок нет.</div>';
-  return d.map(function(o){return '<div class="card"><b>'+esc(o.client_name)+'</b> <span class="mut">+'+esc(o.phone)+'</span><br>'+esc(o.product_title)+(o.store?' ('+esc(o.store)+')':'')+'<br><span class="mut">'+esc(o.village)+' · '+o.qty+' пос. · '+money(o.delivery_fee)+'</span><div class="ord" style="margin-top:8px"><button class="btn sm" onclick="setSt(\''+o.id+'\',\'accepted\')">Принять</button><button class="btn sm ghost" onclick="setSt(\''+o.id+'\',\'rejected\')">Отклонить</button></div></div>'}).join("");
+  return d.map(function(o){return '<div class="card"><b>'+esc(o.client_name)+'</b> <span class="mut">+'+esc(o.phone)+'</span><br>'+esc(o.product_title)+(o.store?' ('+esc(o.store)+')':'')+'<br><span class="mut">'+esc(o.village)+', '+esc(o.address||"")+' · '+o.qty+' пос. · '+money(o.delivery_fee)+'</span><div class="ord" style="margin-top:8px"><button class="btn sm" onclick="setSt(\''+o.id+'\',\'accepted\')">Принять</button><button class="btn sm ghost" onclick="setSt(\''+o.id+'\',\'rejected\')">Отклонить</button></div></div>'}).join("");
 }
 async function setSt(id,st){var r=await sb.from("orders").update({status:st}).eq("id",id);if(r.error)return toast("Ошибка: "+r.error.message);show()}
 function copyList(){
   var t="Развоз на "+new Date().toLocaleDateString("ru-RU")+"\n",s=0;
-  Object.keys(RL).forEach(function(v){t+="\n"+v+":\n";RL[v].forEach(function(o){s+=o.delivery_fee;t+="- "+o.client_name+", +"+o.phone+", "+o.product_title+", "+o.qty+" пос., "+o.delivery_fee+" ₸\n"})});
+  Object.keys(RL).forEach(function(v){t+="\n"+v+":\n";RL[v].forEach(function(o){s+=o.delivery_fee;t+="- "+o.client_name+", "+(o.address||"")+", +"+o.phone+", "+o.product_title+", "+o.qty+" пос., "+o.delivery_fee+" ₸\n"})});
   t+="\nИтого за доставку: "+s+" ₸";
   navigator.clipboard.writeText(t).then(function(){toast("Список скопирован")},function(){prompt("Скопируйте:",t)});
 }
@@ -210,5 +211,4 @@ async function vFin(){
 start();
 </script>
 </body>
-  </html>
-    
+</html>
