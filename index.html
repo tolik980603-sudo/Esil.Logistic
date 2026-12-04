@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Доставка Явленка</title>
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#1c2321;--mut:#68746f;--line:#d9dfdc;--acc:#1f6f5b;--acct:#fff;--warn:#b4531a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141918;--card:#1d2321;--ink:#e8eeeb;--mut:#93a09a;--line:#2f3835;--acc:#4fb79c;--acct:#0f1513;--warn:#e08a52}}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:560px;margin-inline:auto;padding:12px 12px 90px}
+h1{font-size:20px;margin:6px 0}h2{font-size:16px;margin:8px 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}
+.tabs button{flex:1;padding:10px 6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;font-weight:600}
+.tabs button.on{background:var(--acc);color:var(--acct);border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+.btn{width:100%;padding:13px;border:0;border-radius:10px;background:var(--acc);color:var(--acct);font:inherit;font-weight:700;margin-top:10px}
+.btn.sm{width:auto;padding:9px 14px;margin:0}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.mut{color:var(--mut);font-size:14px}.sum{font-size:20px;font-weight:700;margin-top:10px}
+.vh{display:flex;justify-content:space-between;margin:16px 2px 6px;font-weight:700}
+.ord{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.ord a{color:var(--acc)}
+img{width:100%;max-height:260px;object-fit:cover;border-radius:10px;margin-bottom:8px}
+.empty{padding:22px 8px;text-align:center;color:var(--mut)}
+.big{font-size:26px;font-weight:700}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:9;max-width:90%}
+</style>
+</head>
+<body>
+<div id="app">Загрузка…</div>
+<div class="toast" id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ВСТАВЬТЕ СВОИ ДАННЫЕ ИЗ SUPABASE (Project Settings → API)
+var SB_URL="https://lldvkzjkddvuksyhwqgf.supabase.co",SB_KEY="sb_publishable_mg8sLOGFp9oZTeoX-N1cuQ_1rFvr5A1";
+var sb=supabase.createClient(SB_URL,SB_KEY);
+var V=["Явленка","Покровка","Двинск","Тарангул","Советское","Корнеевка","Стрельниковка","Ясновка"];
+var ROLE={client:"клиент",driver:"водитель",admin:"администратор",owner:"главный администратор (руководитель)"},CS="",CAB="",RL={};
+function isAdm(){return me.role=="admin"||me.role=="owner"}
+var me=null,tab="",PR={},C=document.getElementById("app");
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function money(n){return Math.round(n).toLocaleString("ru-RU")+" ₸"}
+function fee(q){return q>0?1000+(q-1)*500:0}
+function toast(t){var e=$("toast");e.textContent=t;e.style.display="block";setTimeout(function(){e.style.display="none"},2600)}
+function ph(s){var d=String(s).replace(/\D/g,"");if(d.length==11&&d[0]=="8")d="7"+d.slice(1);return d.length==11&&d[0]=="7"?d:""}
+
+function authView(m){
+  C.innerHTML='<h1>Доставка: Явленка</h1><div class="card"><div class="tabs"><button class="'+(m=="in"?"on":"")+'" onclick="authView(\'in\')">Вход</button><button class="'+(m=="up"?"on":"")+'" onclick="authView(\'up\')">Регистрация</button></div>'+
+  (m=="up"?'<label>Имя</label><input id="an" autocomplete="name">':'')+
+  '<label>Номер телефона</label><input id="ap" type="tel" inputmode="tel" placeholder="8 7XX XXX XX XX"><label>Пароль</label><input id="aw" type="password" placeholder="не меньше 6 символов">'+
+  '<button class="btn" onclick="auth(\''+m+'\')">'+(m=="in"?"Войти":"Зарегистрироваться")+'</button></div>';
+}
+async function auth(m){
+  var p=ph($("ap").value),w=$("aw").value;
+  if(!p)return toast("Введите номер: 11 цифр");
+  if(w.length<6)return toast("Пароль — минимум 6 символов");
+  var e=p+"@yavlenka-dostavka.com",r;
+  if(m=="up"){var n=$("an").value.trim();if(!n)return toast("Укажите имя");
+    r=await sb.auth.signUp({email:e,password:w,options:{data:{name:n,phone:p}}})}
+  else r=await sb.auth.signInWithPassword({email:e,password:w});
+  if(r.error){var t=r.error.message;return toast(t.indexOf("Invalid login")>=0?"Неверный номер или пароль":t.indexOf("registered")>=0?"Этот номер уже зарегистрирован":"Ошибка: "+t)}
+  if(!r.data.session)return toast("Отключите подтверждение почты в Supabase (см. инструкцию)");
+  start();
+}
+async function start(){
+  var s=(await sb.auth.getSession()).data.session;
+  if(!s)return authView("in");
+  var r=await sb.from("profiles").select("*").eq("id",s.user.id).single();
+  if(r.error)return toast("Не удалось загрузить профиль");
+  me=r.data;me.ms=((await sb.from("store_managers").select("store_id").eq("user_id",me.id)).data||[]).map(function(x){return x.store_id});tab=me.role=="client"?"shop":me.role=="driver"?"route":"req";shell();
+}
+async function logout(){await sb.auth.signOut();me=null;authView("in")}
+function setTab(t){tab=t;shell()}
+function shell(){
+  var T=me.role=="client"?[["shop","Магазины"],["my","Мои заказы"]]:me.role=="driver"?[["route","Развоз"]]:[["req","Заявки"],["route","Развоз"],["cab","Магазины"],["ppl","Люди"],["fin","Итоги"]];
+  if(!isAdm()&&me.ms.length)T.push(["cab","Мой магазин"]);
+  C.innerHTML='<div class="top"><div><h1>'+esc(me.name)+'</h1><div class="mut">'+ROLE[me.role]+'</div></div><button class="btn sm ghost" onclick="logout()">Выйти</button></div><div class="tabs">'+
+  T.map(function(t){return '<button class="'+(tab==t[0]?"on":"")+'" onclick="setTab(\''+t[0]+'\')">'+t[1]+'</button>'}).join("")+'</div><div id="body"></div>';
+  show();
+}
+async function show(){
+  $("body").innerHTML='<div class="empty">Загрузка…</div>';
+  var f={shop:vShop,my:vMy,route:vRoute,req:vReq,cab:vCab,ppl:vPpl,fin:vFin}[tab];
+  try{$("body").innerHTML=await f()}catch(e){$("body").innerHTML='<div class="empty">Ошибка загрузки. Проверьте интернет.</div>'}
+}
+
+// Клиент
+async function vShop(){
+  var h="";
+  if(CS){
+    var s=(await sb.from("stores").select("*").eq("id",CS).single()).data;
+    if(!s){CS="";return vShop()}
+    var d=(await sb.from("products").select("*").eq("store_id",CS).order("created_at",{ascending:false})).data||[];
+    h='<button class="btn ghost" onclick="CS=\'\';show()">← Все магазины</button><div class="card" style="margin-top:10px"><h2>'+esc(s.name)+'</h2><div class="mut">'+esc(s.about||"")+'</div></div>';
+    d.forEach(function(p){p.sname=s.name;PR[p.id]=p;
+      h+='<div class="card">'+(p.photo_url?'<img src="'+esc(p.photo_url)+'" alt="">':'')+'<b>'+esc(p.title)+'</b><div class="mut">Цена продавца: '+money(p.seller_price)+'. Мы берём деньги только за доставку.</div><button class="btn" onclick="orderForm(\''+p.id+'\')">Заказать</button></div>'});
+    if(!d.length)h+='<div class="empty">В этом магазине пока нет товаров.</div>';
+    return h;
+  }
+  var ss=(await sb.from("stores").select("*").order("name")).data||[];
+  h='<button class="btn" onclick="orderForm()">Заказать доставку своей посылки (Каспи, Wildberries, KazPost)</button><h2 style="margin-top:16px">Магазины-партнёры</h2>';
+  ss.forEach(function(x){h+='<div class="card ord" style="cursor:pointer" onclick="CS=\''+x.id+'\';show()"><div><b>'+esc(x.name)+'</b><div class="mut">'+esc(x.about||"")+'</div></div><span>›</span></div>'});
+  if(!ss.length)h+='<div class="empty">Магазинов-партнёров пока нет.</div>';
+  return h;
+}
+function orderForm(id){
+  var p=id?PR[id]:null;
+  $("body").innerHTML='<div class="card"><h2>Заявка на доставку</h2>'+(p?'':'<label>Магазин</label><select id="os">'+["Каспи","Wildberries","KazPost","Другой"].map(function(m){return '<option>'+m+'</option>'}).join("")+'</select>')+'<label>Что везём</label><input id="ot" value="'+esc(p?p.title:"")+'" placeholder="Название товара или магазин"><label>Село</label><select id="ov">'+V.map(function(v){return '<option>'+v+'</option>'}).join("")+'</select><label>Количество посылок</label><input id="oq" type="number" inputmode="numeric" min="1" value="1" oninput="fc()"><div class="sum" id="of"></div><div class="mut">Первая посылка 1000 ₸, каждая следующая 500 ₸.</div><button class="btn" onclick="sendOrder(\''+(id||"")+'\')">Отправить заявку</button><button class="btn ghost" onclick="show()">Назад</button></div>';
+  fc();
+}
+function fc(){$("of").textContent="Доставка: "+money(fee(+$("oq").value||0))}
+async function sendOrder(id){
+  var t=$("ot").value.trim(),q=parseInt($("oq").value,10);
+  if(!t)return toast("Укажите, что везём");
+  if(!(q>0))return toast("Укажите количество посылок");
+  var r=await sb.from("orders").insert({client_name:me.name,phone:me.phone,village:$("ov").value,product_id:id||null,product_title:t,qty:q,store:id?PR[id].sname:$("os").value});
+  if(r.error)return toast("Ошибка: "+r.error.message);
+  toast("Заявка отправлена");tab="my";shell();
+}
+async function vMy(){
+  var d=(await sb.from("orders").select("*").eq("client_id",me.id).order("created_at",{ascending:false})).data||[];
+  if(!d.length)return '<div class="empty">Заявок пока нет.</div>';
+  return d.map(function(o){return '<div class="card"><b>'+esc(o.product_title)+'</b><br><span class="mut">'+esc(o.village)+' · '+o.qty+' пос. · доставка '+money(o.delivery_fee)+'</span><br>'+({new:"Ждёт подтверждения",accepted:"Принята",delivered:"Вручено",rejected:"Отклонена"}[o.status]||"")+'</div>'}).join("");
+}
+
+// Водитель и администратор
+async function vRoute(){
+  var d=(await sb.from("orders").select("*").eq("status","accepted").order("village")).data||[];
+  if(!d.length)return '<div class="empty">Нет заказов к доставке.</div>';
+  var g={};d.forEach(function(o){(g[o.village]=g[o.village]||[]).push(o)});
+  RL=g;var h='<button class="btn ghost" onclick="copyList()">Скопировать готовый список (для WhatsApp)</button>';
+  Object.keys(g).forEach(function(v){
+    var l=g[v];h+='<div class="vh"><span>'+esc(v)+'</span><span class="mut">'+l.length+' зак.</span></div>';
+    l.forEach(function(o){h+='<div class="card ord"><div><b>'+esc(o.client_name)+'</b><br>'+(o.phone?'<a href="tel:+'+esc(o.phone)+'">+'+esc(o.phone)+'</a><br>':'')+'<span class="mut">'+esc(o.product_title)+' · '+o.qty+' пос. · '+money(o.delivery_fee)+'</span></div><button class="btn sm" onclick="done(\''+o.id+'\')">Вручено</button></div>'});
+  });
+  return h;
+}
+async function vReq(){
+  var d=(await sb.from("orders").select("*").eq("status","new").order("created_at")).data||[];
+  if(!d.length)return '<div class="empty">Новых заявок нет.</div>';
+  return d.map(function(o){return '<div class="card"><b>'+esc(o.client_name)+'</b> <span class="mut">+'+esc(o.phone)+'</span><br>'+esc(o.product_title)+(o.store?' ('+esc(o.store)+')':'')+'<br><span class="mut">'+esc(o.village)+' · '+o.qty+' пос. · '+money(o.delivery_fee)+'</span><div class="ord" style="margin-top:8px"><button class="btn sm" onclick="setSt(\''+o.id+'\',\'accepted\')">Принять</button><button class="btn sm ghost" onclick="setSt(\''+o.id+'\',\'rejected\')">Отклонить</button></div></div>'}).join("");
+}
+async function setSt(id,st){var r=await sb.from("orders").update({status:st}).eq("id",id);if(r.error)return toast("Ошибка: "+r.error.message);show()}
+function copyList(){
+  var t="Развоз на "+new Date().toLocaleDateString("ru-RU")+"\n",s=0;
+  Object.keys(RL).forEach(function(v){t+="\n"+v+":\n";RL[v].forEach(function(o){s+=o.delivery_fee;t+="- "+o.client_name+", +"+o.phone+", "+o.product_title+", "+o.qty+" пос., "+o.delivery_fee+" ₸\n"})});
+  t+="\nИтого за доставку: "+s+" ₸";
+  navigator.clipboard.writeText(t).then(function(){toast("Список скопирован")},function(){prompt("Скопируйте:",t)});
+}
+async function done(id){
+  var r=await sb.from("orders").update({status:"delivered",delivered_at:new Date().toISOString()}).eq("id",id);
+  if(r.error)return toast("Ошибка: "+r.error.message);toast("Вручено");show();
+}
+
+// Администратор
+function shrink(f){return new Promise(function(res){var i=new Image();i.onload=function(){var k=Math.min(1,900/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);c.toBlob(res,"image/jpeg",.8)};i.src=URL.createObjectURL(f)})}
+async function vCab(){
+  var ss=(await sb.from("stores").select("*").order("name")).data||[],h="";
+  if(!isAdm())ss=ss.filter(function(x){return me.ms.indexOf(x.id)>=0});
+  if(isAdm())h+='<div class="card"><h2>Новый магазин-партнёр</h2><input id="sn" placeholder="Название магазина"><button class="btn" onclick="addStore()">Добавить магазин</button></div>';
+  if(!ss.length)return h+'<div class="empty">Магазинов пока нет.</div>';
+  var s=ss.filter(function(x){return x.id==CAB})[0]||ss[0];CAB=s.id;
+  var pr=(await sb.from("products").select("*").eq("store_id",s.id).order("created_at",{ascending:false})).data||[];
+  h+='<select onchange="CAB=this.value;show()">'+ss.map(function(x){return '<option value="'+x.id+'"'+(x.id==CAB?" selected":"")+'>'+esc(x.name)+'</option>'}).join("")+'</select>';
+  h+='<div class="card" style="margin-top:10px"><h2>Кабинет магазина</h2><label>Название</label><input id="en" value="'+esc(s.name)+'"><label>Описание</label><input id="ea" value="'+esc(s.about||"")+'" placeholder="Адрес, график, что продаёте"><button class="btn" onclick="saveStore()">Сохранить</button></div>';
+  h+='<div class="card"><h2>Новый товар</h2><label>Название</label><input id="pt"><label>Цена продавца, ₸</label><input id="pp" type="number" inputmode="numeric"><label>Фото</label><input id="pf" type="file" accept="image/*"><div class="mut">Клиенты увидят: цена продавца, мы берём только за доставку.</div><button class="btn" onclick="addProd()">Добавить товар</button></div>';
+  pr.forEach(function(p){h+='<div class="card ord"><div><b>'+esc(p.title)+'</b><br><span class="mut">Цена продавца: '+money(p.seller_price)+'</span></div><button class="btn sm ghost" onclick="delProd(\''+p.id+'\')">Удалить</button></div>'});
+  if(isAdm()){
+    var mg=(await sb.from("store_managers").select("user_id").eq("store_id",s.id)).data||[];
+    var pp=(await sb.from("profiles").select("id,name,phone").order("name")).data||[];
+    var ids=mg.map(function(m){return m.user_id});
+    h+='<div class="card"><h2>Представители магазина</h2><div class="mut">Владелец или доверенное лицо. Они зайдут в свой аккаунт и увидят вкладку «Мой магазин».</div>';
+    pp.filter(function(x){return ids.indexOf(x.id)>=0}).forEach(function(x){h+='<div class="ord" style="margin-top:8px"><span>'+esc(x.name)+' <span class="mut">+'+esc(x.phone)+'</span></span><button class="btn sm ghost" onclick="rmMgr(\''+x.id+'\')">Убрать</button></div>'});
+    h+='<label>Добавить человека</label><select id="mg">'+pp.filter(function(x){return ids.indexOf(x.id)<0}).map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+' +'+esc(x.phone)+'</option>'}).join("")+'</select><button class="btn" onclick="addMgr()">Добавить представителя</button><button class="btn ghost" onclick="delStore()">Удалить магазин</button></div>';
+  }
+  return h;
+}
+async function addStore(){var n=$("sn").value.trim();if(!n)return toast("Укажите название магазина");var r=await sb.from("stores").insert({name:n}).select().single();if(r.error)return toast("Ошибка: "+r.error.message);CAB=r.data.id;show()}
+async function saveStore(){var n=$("en").value.trim();if(!n)return toast("Укажите название");var r=await sb.from("stores").update({name:n,about:$("ea").value.trim()}).eq("id",CAB);toast(r.error?"Ошибка: "+r.error.message:"Сохранено")}
+async function delStore(){if(!confirm("Удалить магазин вместе с товарами?"))return;await sb.from("stores").delete().eq("id",CAB);CAB="";show()}
+async function addMgr(){var u=$("mg").value;if(!u)return toast("Некого добавлять");var r=await sb.from("store_managers").insert({store_id:CAB,user_id:u});if(r.error)return toast("Ошибка: "+r.error.message);show()}
+async function rmMgr(u){await sb.from("store_managers").delete().eq("store_id",CAB).eq("user_id",u);show()}
+async function addProd(){
+  var t=$("pt").value.trim(),pr=+$("pp").value,f=$("pf").files[0],u=null;
+  if(!t||!(pr>0))return toast("Укажите название и цену");
+  if(f){var b=await shrink(f),n=Date.now()+".jpg",r=await sb.storage.from("photos").upload(n,b,{contentType:"image/jpeg"});
+    if(r.error)return toast("Фото не загрузилось: "+r.error.message);
+    u=sb.storage.from("photos").getPublicUrl(n).data.publicUrl}
+  var x=await sb.from("products").insert({store_id:CAB,title:t,seller_price:pr,photo_url:u});
+  if(x.error)return toast("Ошибка: "+x.error.message);toast("Товар добавлен");show();
+}
+async function delProd(id){if(!confirm("Удалить товар?"))return;await sb.from("products").delete().eq("id",id);show()}
+async function vPpl(){
+  var d=(await sb.from("profiles").select("*").order("name")).data||[];
+  return '<div class="mut" style="margin:4px 2px 8px">Водителей назначают администраторы, администраторов — только главный администратор.</div>'+d.map(function(p){
+    var s=p.id==me.id||p.role=="owner"||(me.role!="owner"&&p.role=="admin");
+    return '<div class="card"><b>'+esc(p.name)+'</b> <span class="mut">+'+esc(p.phone)+'</span><select '+(s?"disabled":"")+' onchange="setRole(\''+p.id+'\',this.value)">'+["client","driver","admin"].concat(p.role=="owner"?["owner"]:[]).map(function(k){return '<option value="'+k+'"'+(p.role==k?" selected":"")+(k=="admin"&&me.role!="owner"&&p.role!="admin"?" disabled":"")+'>'+ROLE[k]+'</option>'}).join("")+'</select></div>'}).join("");
+}
+async function setRole(id,r){var x=await sb.from("profiles").update({role:r}).eq("id",id);toast(x.error?"Ошибка: "+x.error.message:"Роль изменена")}
+async function vFin(){
+  var d=(await sb.from("orders").select("status,delivery_fee")).data||[],a=0,b=0,n=0;
+  d.forEach(function(o){if(o.status=="delivered"){a+=o.delivery_fee;n++}else if(o.status!="rejected")b+=o.delivery_fee});
+  return '<div class="card"><div class="mut">Заработано на доставке</div><div class="big">'+money(a)+'</div><div class="mut" style="margin-top:8px">Вручено заказов: '+n+'</div><div class="mut">Ожидает доставки: '+money(b)+'</div></div>';
+}
+start();
+</script>
+</body>
+  </html>
+    
